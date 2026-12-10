@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 type NavigationProps = {
   user: { userName: string } | null;
-  // Sandbox and Admin are only shown to Admins (the pages check the role too)
+  // Sandbox, AI Management and Admin are only shown to Admins (the pages check the role too)
   isAdmin: boolean;
 };
 
@@ -83,6 +83,13 @@ export default function Navigation({ user, isAdmin }: NavigationProps) {
                   className="px-3 py-2 text-dark-blue hover:text-powder-600 transition-colors font-medium"
                 >
                   Sandbox
+                </Link>
+                <p>&nbsp;&nbsp;|&nbsp;&nbsp;</p>
+                <Link
+                  href="/ai-management"
+                  className="px-3 py-2 text-dark-blue hover:text-powder-600 transition-colors font-medium whitespace-nowrap"
+                >
+                  AI Management
                 </Link>
                 <p>&nbsp;&nbsp;|&nbsp;&nbsp;</p>
                 <Link
@@ -188,6 +195,13 @@ export default function Navigation({ user, isAdmin }: NavigationProps) {
                   onClick={closeMenu}
                 >
                   Sandbox
+                </Link>
+                <Link
+                  href="/ai-management"
+                  className="block px-3 py-2 rounded-md text-base font-medium text-dark-blue hover:text-powder-600 hover:bg-slate-100 transition-colors"
+                  onClick={closeMenu}
+                >
+                  AI Management
                 </Link>
                 <Link
                   href="/admin"

@@ -40,6 +40,9 @@ npm run lint         # Run ESLint
 - `ALPHA_VANTAGE_API_KEY` - Alpha Vantage API key (Financial Analysis stock data agent)
 - `DATABASE_URL` - PostgreSQL connection string, e.g. `postgres://user:pass@host:5432/clarivex`. Passed to `pg` as-is. Required; tables are created on first use (`ensureUserSchema()` in `src/lib/users.ts`). Everything lives in the `clarivex` schema: `"Users"` (role `Admin` for the site owner, `User` for everyone else; `email_verified`), `"Friends"`, `"Sessions"`, `"PasswordResets"`, `"EmailVerifications"` and `"SiteSettings"` (the AI lockdown)
 - `WEIGHT_WEBHOOK_SECRET` - Shared secret for `POST /api/weight`
+- `LOCAL_AI_GATEWAY_URL`, `LOCAL_AI_CLIENT_SECRET`, `LOCAL_AI_CLIENT_ID` (optional, default `clarivex`), `LOCAL_AI_CF_ACCESS_CLIENT_ID`, `LOCAL_AI_CF_ACCESS_CLIENT_SECRET` - The owner's Mac AI gateway (RacingCoach's `local-ai/gateway.ts`) through Cloudflare Tunnel, as the named client `clarivex` with its own secret and the `clarivex-render` Access service token (see AI Management)
+- `ANTHROPIC_API_KEY` - Optional; offers Claude models in AI Management
+- `MEMORY_API_URL` (default `https://racingcoach.app/api/memory/v1`), `MEMORY_API_KEY` - The shared Memory Service (RacingCoach's Memory API) and Clarivex's scoped `cmk_` key for it
 
 ## Accounts, Roles & Access
 
@@ -47,11 +50,22 @@ npm run lint         # Run ESLint
 - **Email verification** (`src/lib/emailVerification.ts`): sign-up emails a link and does not sign the user in; log-in is refused until the link has been opened. Using a password reset link also verifies the address.
 - **Password reset** (`src/lib/passwordReset.ts`): "Forgot password?" on the Log In and Sign Up forms emails a one-hour, single-use link to `/reset-password`.
 - **Emails** (`src/lib/email.ts`): both emails share one branded layout (`renderEmail`) and are sent with `sendEmail` (Resend).
-- **Admin-only pages**: `/sandbox` (all the AI experiments plus SQL Query and AI Usage Limits) and `/admin`. Start each such page with `requireAdminPage()` from `src/lib/adminAccess.ts`; the nav links are hidden for everyone else, but the page check is what protects them.
+- **Admin-only pages**: `/sandbox` (all the AI experiments plus SQL Query and AI Usage Limits), `/ai-management` and `/admin`. Start each such page with `requireAdminPage()` from `src/lib/adminAccess.ts`; the nav links are hidden for everyone else, but the page check is what protects them.
 - **AI routes**: every API route that runs a model (or a script that does) must start with `requireAi()` from `src/lib/adminAccess.ts`: Admin session required, and nobody while the lockdown is on. Other Admin-only routes use `requireAdmin()`.
 - **AI lockdown** (`src/lib/aiLockdown.ts`): the emergency switch on the Admin page (`/api/admin/ai-lockdown`), stored in `clarivex."SiteSettings"`.
 - **Rate limits** (`src/lib/rateLimit.ts`): in-memory limits on log-in, sign-up and the email forms.
 - The Racing page was removed; its API routes (`lap-summary`, `debrief-coach`, `friends-roster`, ...) remain, Admin-only, with no UI.
+
+## AI Management
+
+The nav bar's AI Management (`/ai-management`, Admins only): Overview, Model Configuration, Feature Routing, Activity Log, AI Chat, Embeddings and Memory Manager. Architecture, routing rules, Cloudflare and Mac setup, deployment and limitations in `docs/ai-management.md`.
+
+- **One gateway**: every AI Management request goes through `runAi`/`embed` in `src/lib/ai/gateway.ts`, which reads the settings (`src/lib/ai/config.ts`, saved versioned in `"SiteSettings"` key `ai_management`), plans the route (`src/lib/ai/routing.ts`, pure: Local/Cloud mode, per-feature policies inherit/preferLocal/localOnly/cloudOnly, circuit breaker, failover eligibility), and writes one `"AiActivity"` row (no prompt, answer or credential). A new AI feature is an entry in `src/lib/ai/features.ts` and calls `runAi`
+- **Local Only** features never reach a cloud provider; embeddings are never routed or switched automatically (vectors carry their model and version; a model change needs the Embeddings tab's reindex)
+- **Memory** is RacingCoach's Memory Service through its API (`src/lib/memory/memoryClient.ts`), never its database and never `users/` namespaces
+- **Local gateway client**: `src/lib/ai/signing.ts` is a copy of RacingCoach's `src/lib/localAi/signing.ts` and must sign identically
+- Routes under `src/app/api/ai-management/` start with `adminRoute` (`src/lib/ai/routeHelpers.ts`: Admin, AI lockdown for model calls, rate limit); destructive actions go in `"AiAudit"`
+- **Tests**: `npm run test:ai-management`; `npm run test:ai-management:db` with `AI_MANAGEMENT_TEST_DATABASE_URL` (local) and `RACINGCOACH_DIR`
 
 ## Project Structure
 
