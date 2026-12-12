@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Brain, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Paperclip, Pencil, Plus, RefreshCw, Search, Send, Square, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Brain, Check, ChevronDown, ChevronRight, Copy, Download, FileText, LoaderCircle, Mic, Paperclip, Pencil, Plus, RefreshCw, Search, Send, Square, Trash2, X } from 'lucide-react';
 import type { ModelRef } from '@/lib/ai/config';
 import { effectivePolicy, permittedProviders } from '@/lib/ai/routing';
 import type { ChatEvent } from '@/lib/chat/runChat';
 import type { ConversationView, MessageContext, MessageView } from '@/lib/chat/store';
 import type { ConfigResponse } from './AiManagement';
+import { useChatDictation } from './useChatDictation';
 import ChatMarkdown from './ChatMarkdown';
 import { api, Badge, buttonClass, dangerButtonClass, fmtMs, fmtNum, fmtUsd, inputClass, secondaryButtonClass, selectClass, timeAgo, Toggle } from './primitives';
 
@@ -131,6 +132,8 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
   const [files, setFiles] = useState<Pending[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState('');
+  const dictation = useChatDictation(setInput, setError);
+  const dictating = dictation.phase !== 'idle';
   const [editing, setEditing] = useState<{ seq: number; text: string } | null>(null);
   const [actions, setActions] = useState<{ key: string; action: MemoryAction }[]>([]);
   const [showInstructions, setShowInstructions] = useState(false);
@@ -254,7 +257,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
 
   const send = async (opts: { text?: string; editSeq?: number; regenerate?: boolean } = {}) => {
     const text = (opts.text ?? input).trim();
-    if (streaming || (!text && !opts.regenerate)) return;
+    if (dictating || streaming || (!text && !opts.regenerate)) return;
     setError('');
     let conversation = current;
     if (!temporary && !conversation) {
@@ -507,6 +510,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
               ))}
             </div>
           )}
+          <div role="status" className="text-xs text-powder-700 empty:hidden">{dictation.phase === 'listening' ? 'Listening...' : ''}</div>
           <div className="flex items-end gap-2">
             <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => void addFiles(e.target.files)} />
             <button className={secondaryButtonClass} title="Attach text files" onClick={() => fileRef.current?.click()} disabled={streaming || files.length >= 5}><Paperclip className="w-4 h-4" /></button>
@@ -514,6 +518,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
               className={`${inputClass} resize-none`}
               rows={Math.min(8, Math.max(1, input.split('\n').length))}
               placeholder="Message Clarivex AI (Enter to send, Shift+Enter for a new line)"
+              readOnly={dictating}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -523,10 +528,20 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
                 }
               }}
             />
+            <button
+              type="button"
+              className={dictating ? dangerButtonClass : secondaryButtonClass}
+              disabled={streaming || dictation.phase === 'finishing'}
+              aria-label={dictating ? 'Stop dictation' : 'Start dictation'}
+              title={dictating ? 'Stop dictation' : 'Dictate with ElevenLabs'}
+              onClick={() => dictating ? dictation.stop() : void dictation.start(input)}
+            >
+              {dictation.phase === 'finishing' ? <LoaderCircle className="w-4 h-4 animate-spin" /> : dictating ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
             {streaming ? (
               <button className={dangerButtonClass} onClick={() => abortRef.current?.abort()}><Square className="w-4 h-4" /> Stop</button>
             ) : (
-              <button className={buttonClass} onClick={() => void send()} disabled={!input.trim()}><Send className="w-4 h-4" /> Send</button>
+              <button className={buttonClass} onClick={() => void send()} disabled={dictating || !input.trim()}><Send className="w-4 h-4" /> Send</button>
             )}
           </div>
         </footer>
