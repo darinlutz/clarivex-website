@@ -200,7 +200,7 @@ export async function runChatTurn(turn: ChatTurn): Promise<void> {
 
   // ---- Memory extraction (queued in RacingCoach's Approval Queue; never for temporary chats) ----
   if (saveMemories && config.memory.autoExtract && memoryConfigured() && conversation && userMessage) {
-    memoryApi
+    await memoryApi
       .extract({ messages: [{ role: 'user', content: text.slice(0, 8_000) }], namespace: config.memory.writeNamespace, conversationId: conversation.id, messageId: userMessage.id })
       .catch((error) => console.warn(`Memory extraction was not queued: ${(error as Error).message}`));
   }

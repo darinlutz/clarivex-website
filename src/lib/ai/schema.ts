@@ -70,12 +70,13 @@ export function ensureAiSchema(): Promise<void> {
           model_provider TEXT,
           model_name TEXT,
           use_memory BOOLEAN NOT NULL DEFAULT true,
-          save_memories BOOLEAN NOT NULL DEFAULT false,
+          save_memories BOOLEAN NOT NULL DEFAULT true,
           use_knowledge BOOLEAN NOT NULL DEFAULT true,
           archived_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )`);
+        await client.query('ALTER TABLE clarivex."AiConversations" ALTER COLUMN save_memories SET DEFAULT true');
         await client.query('CREATE INDEX IF NOT EXISTS ai_conversations_user_idx ON clarivex."AiConversations" (user_id, updated_at DESC)');
         await client.query(`CREATE TABLE IF NOT EXISTS clarivex."AiMessages" (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

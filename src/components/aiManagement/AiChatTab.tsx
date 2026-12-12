@@ -125,6 +125,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
   const [current, setCurrent] = useState<ConversationView | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [temporary, setTemporary] = useState(false);
+  const [draftSaveMemories, setDraftSaveMemories] = useState(true);
   const [tempOptions, setTempOptions] = useState({ useMemory: true, useKnowledge: true, systemInstructions: '', model: null as ModelRef | null });
   const [input, setInput] = useState('');
   const [files, setFiles] = useState<Pending[]>([]);
@@ -182,6 +183,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
     setMessages([]);
     setActions([]);
     setTemporary(temp);
+    setDraftSaveMemories(true);
     setInstructions('');
     setError('');
   };
@@ -218,7 +220,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
     ];
   }, [data, allowed]);
 
-  const options = current ?? { ...tempOptions, saveMemories: false, model: tempOptions.model };
+  const options = current ?? tempOptions;
   const modelValue = options.model ? `${options.model.provider}|${options.model.model}` : '';
   const setModel = (v: string) => {
     const [provider, ...rest] = v.split('|');
@@ -228,7 +230,8 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
   };
   const setOption = (k: 'useMemory' | 'useKnowledge' | 'saveMemories', v: boolean) => {
     if (current) void patch(current.id, { [k]: v });
-    else if (k !== 'saveMemories') setTempOptions({ ...tempOptions, [k]: v });
+    else if (k === 'saveMemories') setDraftSaveMemories(v);
+    else setTempOptions({ ...tempOptions, [k]: v });
   };
 
   const addFiles = async (list: FileList | null) => {
@@ -256,7 +259,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
     let conversation = current;
     if (!temporary && !conversation) {
       try {
-        conversation = (await api<{ conversation: ConversationView }>('/api/ai-management/conversations', { method: 'POST', body: JSON.stringify({ systemInstructions: instructions, model: tempOptions.model, useMemory: tempOptions.useMemory, useKnowledge: tempOptions.useKnowledge }) })).conversation;
+        conversation = (await api<{ conversation: ConversationView }>('/api/ai-management/conversations', { method: 'POST', body: JSON.stringify({ systemInstructions: instructions, model: tempOptions.model, useMemory: tempOptions.useMemory, useKnowledge: tempOptions.useKnowledge, saveMemories: draftSaveMemories }) })).conversation;
         setCurrent(conversation);
       } catch (e) {
         setError((e as Error).message);
@@ -414,7 +417,7 @@ export default function AiChatTab({ data }: { data: ConfigResponse | null }) {
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <Toggle checked={options.useMemory} onChange={(v) => setOption('useMemory', v)} label={<span className="text-xs">Use persistent memory</span>} />
-            <Toggle checked={!temporary && (current?.saveMemories ?? false)} disabled={temporary || !current} onChange={(v) => setOption('saveMemories', v)} label={<span className="text-xs">Save new memories</span>} />
+            <Toggle checked={!temporary && (current?.saveMemories ?? draftSaveMemories)} disabled={temporary} onChange={(v) => setOption('saveMemories', v)} label={<span className="text-xs">Save new memories</span>} />
             <Toggle checked={options.useKnowledge} onChange={(v) => setOption('useKnowledge', v)} label={<span className="text-xs">Use document knowledge</span>} />
             <Toggle checked={temporary} disabled={streaming || messages.length > 0} onChange={(v) => startNew(v)} label={<span className="text-xs">Temporary chat</span>} />
             <button className="text-xs text-slate-500 hover:text-powder-700 inline-flex items-center gap-1" onClick={() => setShowInstructions(!showInstructions)}>

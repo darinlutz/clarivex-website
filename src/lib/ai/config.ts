@@ -161,7 +161,7 @@ export function defaultAiConfig(): AiConfig {
     features: Object.fromEntries(AI_FEATURE_IDS.map((f) => [f, defaultFeature(f)])) as Record<AiFeature, FeatureRouting>,
     embedding: { model: 'text-embedding-3-small', chunkChars: 1_500, chunkOverlap: 200, maxResults: 8, minSimilarity: 0.25 },
     memory: {
-      autoExtract: false,
+      autoExtract: true,
       retrievalLimit: 8,
       minRelevance: 0.3,
       readNamespaces: ['personal', 'clarivex'],

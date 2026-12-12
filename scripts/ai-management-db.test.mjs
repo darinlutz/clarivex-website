@@ -416,11 +416,11 @@ test('memory-aware chat: retrieval, explicit commands, and no customer namespace
   try {
     await configure((c) => {
       c.global.executionMode = 'cloud';
-      c.memory.autoExtract = true;
       c.memory.minRelevance = 0.3;
     });
     const { createConversation, getConversation, updateConversation } = await import('../src/lib/chat/store.ts');
-    const conv = await createConversation(userId, { saveMemories: true });
+    const conv = await createConversation(userId, {});
+    assert.equal(conv.saveMemories, true);
     const events = [];
     await m.chat.runChatTurn({ userId, conversationId: conv.id, message: 'Where is Clarivex hosted?', attachments: [], signal: new AbortController().signal, emit: (e) => events.push(e) });
     const ctx = events.find((e) => e.type === 'context').context;
@@ -432,7 +432,6 @@ test('memory-aware chat: retrieval, explicit commands, and no customer namespace
     assert.ok(!sent[0].content.includes('memory_context'));
     assert.equal((contextMessage.content.match(/<\/memory_context>/g) ?? []).length, 1, 'a memory can’t close the block');
     assert.equal((await lastActivity()).memoriesRetrieved, 1);
-    await new Promise((r) => setTimeout(r, 50));
     const extract = requests.find((r) => r.url === '/v1/extract');
     assert.ok(extract, 'the turn was queued for extraction');
     assert.match(extract.idem, /^clarivex:/);

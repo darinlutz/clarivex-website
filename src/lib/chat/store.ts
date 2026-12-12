@@ -113,7 +113,7 @@ export async function createConversation(userId: number, input: Partial<Pick<Con
       input.model?.provider ?? null,
       input.model?.model ?? null,
       input.useMemory ?? true,
-      input.saveMemories ?? false,
+      input.saveMemories ?? true,
       input.useKnowledge ?? true,
     ]
   );

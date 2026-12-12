@@ -104,7 +104,8 @@ estimates (`estimate*Cost` in `catalog.ts`), labelled as such everywhere; local 
    can't close the block or pose as a role.
 5. Stream the answer through `runAi`, save it with model, tokens, cost and the context sources (the page's context
    panel), and, when Save new memories is on and automatic extraction is enabled, queue the turn with RacingCoach's
-   `/extract` (it lands in RacingCoach's Approval Queue).
+   `/extract` (it lands in RacingCoach's Approval Queue). Automatic extraction defaults to on, and new saved chats
+   start with Save new memories on. You can turn it off before the first message or later in the conversation.
 
 **Temporary chat** saves no conversation or message and creates no memory; the activity row (model, tokens, timing,
 flagged temporary) is still written, which the page says. Attachments are text files read in the browser (up to 5 of
