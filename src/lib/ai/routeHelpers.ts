@@ -6,6 +6,7 @@ import type { User } from '../users';
 import { MemoryApiError } from '../memory/memoryClient';
 import { KnowledgeError } from '../knowledge/knowledge';
 import { AiGatewayError } from './gateway';
+import { GatewayError } from './localGateway';
 import { StaleConfigError } from './settings';
 
 // Every AI Management route starts here (docs/ai-management.md, Security): an Admin's session, checked on the server
@@ -71,6 +72,7 @@ export async function readJson(request: Request, maxBytes = 256 * 1024): Promise
 }
 
 export function errorResponse(error: unknown, fallback = 'Something went wrong'): NextResponse {
+  if (error instanceof GatewayError && error.type?.startsWith('image')) return NextResponse.json({ error: error.message }, { status: error.status ?? 502 });
   if (error instanceof BodyError) return NextResponse.json({ error: error.message }, { status: error.status });
   if (error instanceof StaleConfigError) return NextResponse.json({ error: 'Someone else saved the settings first. Reload to see their changes.', currentVersion: error.current }, { status: 409 });
   if (error instanceof KnowledgeError) return NextResponse.json({ error: error.message }, { status: error.status });

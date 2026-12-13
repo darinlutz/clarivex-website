@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Bot, Brain, Database, Gauge, Route, SlidersHorizontal } from 'lucide-react';
+import { Activity, Bot, Brain, Database, Gauge, ImagePlus, Route, SlidersHorizontal } from 'lucide-react';
+import { IMAGE_FEATURE } from '@/lib/ai/features';
 import type { AiConfig } from '@/lib/ai/config';
 import ActivityLogTab from './ActivityLogTab';
 import AiChatTab from './AiChatTab';
+import ImageGeneratorTab from './ImageGeneratorTab';
 import EmbeddingsTab from './EmbeddingsTab';
 import FeatureRoutingTab from './FeatureRoutingTab';
 import MemoryManagerTab from './MemoryManagerTab';
@@ -21,6 +23,7 @@ const TABS: { id: AiTab; label: string; icon: typeof Gauge }[] = [
   { id: 'routing', label: 'Feature Routing', icon: Route },
   { id: 'activity', label: 'Activity Log', icon: Activity },
   { id: 'chat', label: 'AI Chat', icon: Bot },
+  { id: 'images', label: IMAGE_FEATURE.label, icon: ImagePlus },
   { id: 'embeddings', label: 'Embeddings', icon: Database },
   { id: 'memory', label: 'Memory Manager', icon: Brain },
 ];
@@ -141,8 +144,9 @@ export default function AiManagement({ initialTab, aiLocked, userName }: { initi
           {tab === 'overview' && <OverviewTab data={data} save={save} />}
           {tab === 'models' && <ModelConfigurationTab key={data?.version ?? -1} data={data} save={save} reload={reload} />}
           {tab === 'routing' && <FeatureRoutingTab key={data?.version ?? -1} data={data} save={save} reload={reload} />}
-          {tab === 'activity' && <ActivityLogTab features={data?.catalog.features ?? []} />}
+          {tab === 'activity' && <ActivityLogTab features={[...(data?.catalog.features ?? []), IMAGE_FEATURE]} />}
           {tab === 'chat' && <AiChatTab data={data} />}
+          {tab === 'images' && <ImageGeneratorTab locked={aiLocked} />}
           {tab === 'embeddings' && <EmbeddingsTab key={data?.version ?? -1} data={data} save={save} />}
           {tab === 'memory' && <MemoryManagerTab key={data?.version ?? -1} data={data} save={save} />}
         </div>

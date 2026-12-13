@@ -71,7 +71,7 @@ export function localSetup(config: AiConfig) {
   };
 }
 
-async function signedFetch(url: string, init: { method: 'GET' | 'POST'; body?: string; signal?: AbortSignal }): Promise<Response> {
+async function signedFetch(url: string, init: { method: 'GET' | 'POST' | 'DELETE'; body?: string; signal?: AbortSignal }): Promise<Response> {
   const secret = clientSecret();
   if (!secret) throw new GatewayError(null, 'unconfigured', 'LOCAL_AI_CLIENT_SECRET is not set (at least 32 characters)');
   const u = new URL(url);
@@ -79,6 +79,16 @@ async function signedFetch(url: string, init: { method: 'GET' | 'POST'; body?: s
   if (init.body !== undefined) headers.set('content-type', 'application/json');
   // redirect 'manual': Cloudflare Access answers a missing or wrong service token with a redirect to its login page
   return fetch(u, { method: init.method, body: init.body, headers, signal: init.signal, redirect: 'manual', cache: 'no-store' });
+}
+
+export async function imageFetch(config: AiConfig, path: string, method: 'GET' | 'POST' | 'DELETE', body?: string) {
+  const origin = gatewayUrl(config);
+  if (!origin || !clientSecret()) throw new GatewayError(503, 'imageUnconfigured', 'Configure the local AI gateway and Clarivex client secret.');
+  try {
+    return await signedFetch(`${origin}/v1/images/${path}`, { method, body, signal: AbortSignal.timeout(method === 'POST' ? 30000 : 12000) });
+  } catch {
+    throw new GatewayError(503, 'imageOffline', 'Cannot reach the Mac image service. Check the Mac and its tunnel.');
+  }
 }
 
 const emptyHealth = (problem: LocalHealth['problem'], latencyMs: number | null = null): LocalHealth => ({

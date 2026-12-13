@@ -1,7 +1,7 @@
 # AI Management
 
 The nav bar's **AI Management** (`/ai-management`, Admins only) is Clarivex's AI administration area and personal AI
-workspace: seven tabs over one server-side AI gateway, the owner's Mac for local inference, and the same persistent
+workspace: eight tabs over one server-side AI gateway, the owner's Mac for local inference, and the same persistent
 memory RacingCoach uses.
 
 | Tab | What it does |
@@ -11,6 +11,7 @@ memory RacingCoach uses.
 | Feature Routing | Each AI feature's policy (global mode, prefer local, local only, cloud only), models, temperature, output cap, timeout, memory and document retrieval, reset to defaults |
 | Activity Log | Every AI request, filtered, sorted, paged, expandable to its attempts, exported as CSV |
 | AI Chat | Conversations with streaming answers, Markdown and highlighted code, copy, regenerate, edit and resubmit, stop, text attachments, per-conversation model and system instructions, temporary chats, export, memory-aware context and memory commands |
+| Image Generator | Local Z-Image models, prompt, optional starting images, PNG preview and download |
 | Embeddings | The knowledge base: embedding model and status, upload and add text, inspect chunks, reindex, delete, semantic search (knowledge base or the shared memory's index), similarity and embedding tests |
 | Memory Manager | The shared memory: overview, settings, search (keyword, semantic, hybrid) with scores, create, edit, delete, duplicates, consolidation, retrieval testing, export |
 
@@ -31,17 +32,18 @@ infrastructure all live in **RacingCoach**. So:
 
 ```
 Browser (Admin) ── /api/ai-management/* ──▶ Clarivex server (Render)
-                                              │  every AI call: src/lib/ai/gateway.ts  (runAi, embed)
+                                              │  every AI call: src/lib/ai/gateway.ts  (runAi, embed, generateImage)
                                               │    settings → planRoute → local? health, circuit, model, context
                                               │    → attempt → eligible failure? → fallback → one AiActivity row
                                               ├──▶ https://<tunnel host>  CF Access (clarivex-render) + HMAC as "clarivex"
-                                              │       └─ cloudflared on the Mac ─▶ RacingCoach gateway :8787 ─▶ Ollama
+                                              │       └─ cloudflared on the Mac ─▶ RacingCoach gateway :8787 ─┬▶ Ollama
+                                              │                                                              └▶ image worker :8791
                                               ├──▶ api.openai.com / api.anthropic.com (keys from the environment)
                                               ├──▶ https://racingcoach.app/api/memory/v1  (cmk_ key, scoped)
                                               └──▶ Postgres, schema clarivex (settings, activity, chat, knowledge)
 ```
 
-- **One gateway.** `runAi` (chat models) and `embed` (vectors) in `src/lib/ai/gateway.ts` are the only way Clarivex AI
+- **One gateway.** `runAi` (chat models), `generateImage` (images) and `embed` (vectors) in `src/lib/ai/gateway.ts` are the only way Clarivex AI
   features reach a model. A new feature is a new entry in `src/lib/ai/features.ts`, then configurable and logged with
   no other change. (The older Sandbox experiments still call their models directly; moving them is future work.)
 - **Settings** are `src/lib/ai/config.ts`'s `AiConfig`, saved whole in `clarivex."SiteSettings"` (key `ai_management`)
@@ -87,6 +89,27 @@ model, outcome, reason, retries), memory status and the number of memories and d
 temporary. **Never** a prompt, answer, credential or header (the end-to-end test checks). Costs are list-price
 estimates (`estimate*Cost` in `catalog.ts`), labelled as such everywhere; local requests show "no API charge", not
 "free". Rows over 400 days old are pruned.
+
+## Image Generator
+
+`/ai-management?tab=images` uses the same named `clarivex` client, Cloudflare Access service token and signed
+gateway as AI Chat. No weights or Python ML packages are needed on Render. Install the RacingCoach gateway
+and image worker first (RacingCoach `docs/local-ai.md`, Clarivex image worker), then deploy Clarivex with the
+existing `LOCAL_AI_*` settings. For development on the Mac use `LOCAL_AI_GATEWAY_URL=http://127.0.0.1:8787`
+and `LOCAL_AI_CLIENT_SECRET` matching the named client. A saved gateway endpoint takes precedence.
+
+The Admin-only API discovers models and submits jobs at `/api/ai-management/images`, then polls or cancels
+at `/api/ai-management/images/{id}`. Cancellation remains available during lockdown. Each hop to the Mac is
+signed separately. No cloud model fallback, Ollama health check or chat routing applies. The worker runs one job
+at a time while logged in and awake. The browser reports connection errors instead of silently switching models.
+The gateway records terminal job metadata once per observed job ID, never prompts or image data. Closing the tab
+attempts cancellation; uncollected results expire on the Mac after ten minutes or sooner under load.
+
+Each trusted
+Diffusers model directory under `~/AI/Models` needs a `model_index.json` declaring `ZImagePipeline` and its local
+weights. `Z-Image-Turbo` is first when installed. Names containing `turbo` use 9 steps and no guidance; other Z-Image
+models use 30 steps and guidance 4. Up to four uploads (3 MB and 24 megapixels each) are cropped and tiled into
+one starting canvas, not treated as independent semantic references. Download the PNG before leaving the tab.
 
 ## AI Chat and memory
 
