@@ -56,6 +56,7 @@ npm run lint         # Run ESLint
 - **AI lockdown** (`src/lib/aiLockdown.ts`): the emergency switch on the Admin page (`/api/admin/ai-lockdown`), stored in `clarivex."SiteSettings"`.
 - **Rate limits** (`src/lib/rateLimit.ts`): in-memory limits on log-in, sign-up and the email forms.
 - **Remote printing** (`src/lib/printJobs.ts`): the Admin page's Print at Home panel queues text in `clarivex."PrintJobs"`; `scripts/print-agent.mjs`, running on the owner's Mac, polls `/api/print-agent/claim`, prints with `lp` and reports to `/api/print-agent/complete`. The site never connects into the home network
+- **Weekly tasks** (`src/lib/weeklyTasks.ts`, `src/lib/weeklyReport.ts`): the Admin page's Weekly Tasks panel keeps each Admin's tasks in `clarivex."WeeklyTasks"` (every day, every week on one weekday, or once on a date; time optional). Print renders a Monday-to-Sunday week, one day per page (pages separated by form feeds), and queues it as a print job for the print agent
 - The Racing page was removed; its API routes (`lap-summary`, `debrief-coach`, `friends-roster`, ...) remain, Admin-only, with no UI.
 
 ## AI Management

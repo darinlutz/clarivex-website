@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { PrintJob, PrintJobStatus } from '@/lib/printJobs';
+import { PRINT_JOB_QUEUED_EVENT } from './WeeklyTasksPanel';
 
 const STATUS_STYLES: Record<PrintJobStatus, { label: string; className: string }> = {
   queued: { label: 'Waiting for printer', className: 'bg-amber-100 text-amber-700' },
@@ -28,6 +29,16 @@ export default function PrintPanel({ initialJobs }: { initialJobs: PrintJob[] })
     } catch {
       // Keep showing the last list; the next poll tries again
     }
+  }, []);
+
+  // Jobs queued elsewhere on the page (the Weekly Tasks panel's Print button)
+  useEffect(() => {
+    const onQueued = (event: Event) => {
+      const job = (event as CustomEvent<PrintJob>).detail;
+      if (job) setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)].slice(0, 10));
+    };
+    window.addEventListener(PRINT_JOB_QUEUED_EVENT, onQueued);
+    return () => window.removeEventListener(PRINT_JOB_QUEUED_EVENT, onQueued);
   }, []);
 
   // While a job is still waiting or printing, check on it every few seconds
