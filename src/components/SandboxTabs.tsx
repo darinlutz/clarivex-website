@@ -3,24 +3,16 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import TripPlannerForm from '@/components/TripPlannerForm';
-import OllamaSearch from '@/components/OllamaSearch';
 import PdfAnalyzer from '@/components/PdfAnalyzer';
-import ChatbotQA from '@/components/ChatbotQA';
-import AgentRunner from '@/components/AgentRunner';
-import TrendsForm from '@/components/TrendsForm';
 import SqlQuery from '@/components/SqlQuery';
 import AiUsageLimits from '@/components/AiUsageLimits';
 import BeepGenerator from '@/components/BeepGenerator';
 
-type Tab = 'city' | 'ollama' | 'pdf' | 'qa' | 'agents' | 'googleTrends' | 'sqlQuery' | 'aiUsage' | 'beep';
+type Tab = 'city' | 'pdf' | 'sqlQuery' | 'aiUsage' | 'beep';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'city', label: 'City Specific' },
-  { value: 'ollama', label: 'Ollama Search' },
   { value: 'pdf', label: 'PDF Analyzer' },
-  { value: 'qa', label: 'Chatbot Q&A' },
-  { value: 'agents', label: 'Agents' },
-  { value: 'googleTrends', label: 'Google Trends' },
   { value: 'sqlQuery', label: 'SQL Query' },
   { value: 'aiUsage', label: 'AI Usage Limits' },
   { value: 'beep', label: 'Beep Generator' },
@@ -41,7 +33,7 @@ export default function SandboxTabs({ aiLocked }: { aiLocked: boolean }) {
             Sandbox
           </h1>
           <p className="text-lg text-slate-600">
-            AI experiments and admin tools: trip planning, search, document Q&amp;A, agents, trends, a beep generator and more.
+            AI experiments and admin tools: trip planning, PDF Q&amp;A, SQL queries, AI usage, a beep generator and more.
           </p>
         </div>
       </section>
@@ -89,50 +81,11 @@ export default function SandboxTabs({ aiLocked }: { aiLocked: boolean }) {
               </div>
             )}
 
-            {activeTab === 'ollama' && (
-              <div>
-                <h2 className="text-2xl font-bold text-dark-blue mb-2">Ollama Search</h2>
-                <p className="text-slate-600 mb-6">Search the web via a local Ollama model.</p>
-                <OllamaSearch />
-              </div>
-            )}
-
             {activeTab === 'pdf' && (
               <div>
                 <h2 className="text-2xl font-bold text-dark-blue mb-2">PDF Analyzer</h2>
                 <p className="text-slate-600 mb-6">Upload a PDF and ask questions about its contents (RAG).</p>
                 <PdfAnalyzer />
-              </div>
-            )}
-
-            {activeTab === 'qa' && (
-              <div>
-                <h2 className="text-2xl font-bold text-dark-blue mb-2">Chatbot Q&amp;A</h2>
-                <p className="text-slate-600 mb-6">
-                  Ask a question and get a polite answer drawn from a set of saved web articles.
-                </p>
-                <ChatbotQA />
-              </div>
-            )}
-
-            {activeTab === 'agents' && (
-              <div>
-                <h2 className="text-2xl font-bold text-dark-blue mb-2">Agents</h2>
-                <p className="text-slate-600 mb-6">
-                  Give an agent instructions and it will carry them out, searching the web when it needs to.
-                </p>
-                <AgentRunner />
-              </div>
-            )}
-
-            {activeTab === 'googleTrends' && (
-              <div>
-                <h2 className="text-2xl font-bold text-dark-blue mb-2">Top Trends</h2>
-                <p className="text-slate-600 mb-8">
-                  See what people are searching for right now on Google Trends. Optionally enter a region or topic to
-                  focus on, then press Submit.
-                </p>
-                <TrendsForm />
               </div>
             )}
 

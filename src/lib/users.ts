@@ -191,6 +191,14 @@ export async function authenticateUser(emailAddress: string, password: string): 
   return ok ? rowToUser(row) : null;
 }
 
+// True when the password is this user's current one (the Account page's
+// Change Password re-checks it).
+export async function checkUserPassword(userId: number, password: string): Promise<boolean> {
+  await ensureUserSchema();
+  const [row] = await query('SELECT password FROM clarivex."Users" WHERE id = $1', [userId]);
+  return row ? verifyPassword(password, row.password as string) : false;
+}
+
 export async function getUserByEmail(emailAddress: string): Promise<User | null> {
   await ensureUserSchema();
   const [row] = await query(`SELECT ${USER_COLUMNS} FROM clarivex."Users" WHERE lower(email_address) = lower($1)`, [

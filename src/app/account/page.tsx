@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/session';
 import { ACCOUNT_STATUS } from '@/lib/accountStatus';
 import { isAdmin } from '@/lib/roles';
+import ChangePasswordButton from '@/components/ChangePasswordButton';
 
 // Green for a current subscription, red once it's canceled or expired,
 // blue (the site color) otherwise
@@ -80,6 +81,8 @@ export default async function AccountPage() {
             </div>
           )}
         </dl>
+
+        <ChangePasswordButton emailAddress={user.emailAddress} />
       </div>
     </section>
   );

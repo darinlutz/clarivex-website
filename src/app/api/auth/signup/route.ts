@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { passwordProblem } from '@/lib/passwordRules';
 import { sendVerificationEmail } from '@/lib/emailVerification';
 import { DAY, getClientIp, HOUR, isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { getPublicSiteUrl } from '@/lib/siteOrigin';
@@ -26,8 +27,9 @@ export async function POST(request: Request) {
     if (!EMAIL_REGEX.test(emailAddress)) {
       return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
     }
-    if (password.length < 8) {
-      return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
+    const problem = passwordProblem(password);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
     if (userName.length > 100 || emailAddress.length > 254 || password.length > 200) {
       return NextResponse.json({ error: 'One or more fields are too long' }, { status: 400 });
