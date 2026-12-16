@@ -40,6 +40,7 @@ npm run lint         # Run ESLint
 - `ALPHA_VANTAGE_API_KEY` - Alpha Vantage API key (Financial Analysis stock data agent)
 - `DATABASE_URL` - PostgreSQL connection string, e.g. `postgres://user:pass@host:5432/clarivex`. Passed to `pg` as-is. Required; tables are created on first use (`ensureUserSchema()` in `src/lib/users.ts`). Everything lives in the `clarivex` schema: `"Users"` (role `Admin` for the site owner, `User` for everyone else; `email_verified`), `"Friends"`, `"Sessions"`, `"PasswordResets"`, `"EmailVerifications"` and `"SiteSettings"` (the AI lockdown)
 - `WEIGHT_WEBHOOK_SECRET` - Shared secret for `POST /api/weight`
+- `PRINT_AGENT_SECRET` - Shared secret the home print agent (`scripts/print-agent.mjs`) sends to `/api/print-agent/claim` and `/complete` (see Remote Printing)
 - `LOCAL_AI_GATEWAY_URL`, `LOCAL_AI_CLIENT_SECRET`, `LOCAL_AI_CLIENT_ID` (optional, default `clarivex`), `LOCAL_AI_CF_ACCESS_CLIENT_ID`, `LOCAL_AI_CF_ACCESS_CLIENT_SECRET` - The owner's Mac AI gateway (RacingCoach's `local-ai/gateway.ts`) through Cloudflare Tunnel, as the named client `clarivex` with its own secret and the `clarivex-render` Access service token (see AI Management)
 - `ANTHROPIC_API_KEY` - Optional; offers Claude models in AI Management
 - `MEMORY_API_URL` (default `https://racingcoach.app/api/memory/v1`), `MEMORY_API_KEY` - The shared Memory Service (RacingCoach's Memory API) and Clarivex's scoped `cmk_` key for it
@@ -54,6 +55,7 @@ npm run lint         # Run ESLint
 - **AI routes**: every API route that runs a model (or a script that does) must start with `requireAi()` from `src/lib/adminAccess.ts`: Admin session required, and nobody while the lockdown is on. Other Admin-only routes use `requireAdmin()`.
 - **AI lockdown** (`src/lib/aiLockdown.ts`): the emergency switch on the Admin page (`/api/admin/ai-lockdown`), stored in `clarivex."SiteSettings"`.
 - **Rate limits** (`src/lib/rateLimit.ts`): in-memory limits on log-in, sign-up and the email forms.
+- **Remote printing** (`src/lib/printJobs.ts`): the Admin page's Print at Home panel queues text in `clarivex."PrintJobs"`; `scripts/print-agent.mjs`, running on the owner's Mac, polls `/api/print-agent/claim`, prints with `lp` and reports to `/api/print-agent/complete`. The site never connects into the home network
 - The Racing page was removed; its API routes (`lap-summary`, `debrief-coach`, `friends-roster`, ...) remain, Admin-only, with no UI.
 
 ## AI Management

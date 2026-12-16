@@ -1,12 +1,14 @@
 import AiLockdownSwitch from '@/components/AiLockdownSwitch';
+import PrintPanel from '@/components/PrintPanel';
 import { requireAdminPage } from '@/lib/adminAccess';
 import { getAiLockdown } from '@/lib/aiLockdown';
+import { listRecentPrintJobs } from '@/lib/printJobs';
 
 export default async function AdminPage() {
   // The Admin page is for Admins only: visitors who aren't signed in go to
   // Log In, and everyone else gets a 404
   await requireAdminPage();
-  const lockdown = await getAiLockdown();
+  const [lockdown, printJobs] = await Promise.all([getAiLockdown(), listRecentPrintJobs()]);
 
   return (
     <div className="w-full">
@@ -22,8 +24,9 @@ export default async function AdminPage() {
 
       {/* Admin Content */}
       <section className="py-16 px-6 sm:px-10 lg:px-16 bg-white flex flex-col items-center">
-        <div className="w-full max-w-2xl">
+        <div className="w-full max-w-2xl space-y-8">
           <AiLockdownSwitch initial={lockdown} />
+          <PrintPanel initialJobs={printJobs} />
         </div>
       </section>
     </div>

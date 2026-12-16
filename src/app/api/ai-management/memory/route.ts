@@ -47,6 +47,7 @@ export async function POST(request: Request) {
           ? new Date(Date.now() + config.memory.retentionDays * 86_400_000).toISOString()
           : null;
     const created = await memoryApi.create({
+      sourceEmail: auth.user.emailAddress,
       content,
       title: typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 200) : undefined,
       namespace,

@@ -179,7 +179,7 @@ export default function MemoryManagerTab({ data, save }: { data: ConfigResponse 
                   <div className="text-[11px] uppercase tracking-wide text-slate-500 mb-1.5">{block.title}</div>
                   <ul className="space-y-1.5">
                     {block.list.slice(0, 5).map((m) => (
-                      <li key={m.id} className="text-xs flex gap-2"><span className="text-slate-400 shrink-0 w-14">{timeAgo(block.at(m))}</span><span className="truncate">{m.content}</span></li>
+                      <li key={m.id} className="text-xs flex gap-2"><span className="text-slate-400 shrink-0 w-14">{timeAgo(block.at(m))}</span><span className="truncate">{m.content}{m.sourceEmail && ` (${m.sourceEmail})`}</span></li>
                     ))}
                     {block.list.length === 0 && <li className="text-xs text-slate-500">None</li>}
                   </ul>
@@ -297,7 +297,7 @@ export default function MemoryManagerTab({ data, save }: { data: ConfigResponse 
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-dark-blue">{m.title && !m.content.startsWith(m.title) ? <strong>{m.title}: </strong> : null}{m.content}</p>
+                  <p className="text-sm text-dark-blue">{m.title && !m.content.startsWith(m.title) ? <strong>{m.title}: </strong> : null}{m.content}{m.sourceEmail && ` (${m.sourceEmail})`}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                   {score !== null && <span className="font-semibold text-powder-700 tabular-nums">{score.toFixed(3)}</span>}

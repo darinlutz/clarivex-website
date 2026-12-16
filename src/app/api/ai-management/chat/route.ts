@@ -39,6 +39,7 @@ export async function POST(request: Request) {
     const m = (o.model ?? null) as Record<string, unknown> | null;
     turn = {
       userId: auth.user.id,
+      userEmail: auth.user.emailAddress,
       conversationId,
       message,
       attachments,

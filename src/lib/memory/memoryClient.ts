@@ -27,6 +27,7 @@ export type Memory = {
   categoryColor: string;
   title: string;
   content: string;
+  sourceEmail: string | null;
   summary: string | null;
   importance: number;
   confidence: number;
@@ -125,7 +126,7 @@ export const memoryApi = {
     call<{ items: Memory[]; total: number }>('GET', '/memories', { query: { ...q, namespace: safeNamespaces(q.namespace)?.join(',') || undefined, category: q.category?.join(',') || undefined } }),
   get: (id: string) => call<{ memory: Memory; feedback: { rating: string; n: number }[]; retrievals: { at: string; client: string; mode: string }[] }>('GET', `/memories/${encodeURIComponent(id)}`),
   history: (id: string) => call<{ history?: unknown[]; versions?: unknown[] }>('GET', `/memories/${encodeURIComponent(id)}/history`),
-  create: (body: { content: string; title?: string; namespace: string; category?: string; importance?: number; isPinned?: boolean; expiresAt?: string | null; sourceConversationId?: string; sourceMessageId?: string; sourceModel?: string }, requestId?: string) => {
+  create: (body: { sourceEmail: string; content: string; title?: string; namespace: string; category?: string; importance?: number; isPinned?: boolean; expiresAt?: string | null; sourceConversationId?: string; sourceMessageId?: string; sourceModel?: string }, requestId?: string) => {
     if (NEVER.test(body.namespace)) throw new MemoryApiError(403, 'namespaceNotAllowed', 'Customer namespaces are never written from Clarivex');
     return call<{ memory: Memory; duplicate?: boolean }>('POST', '/memories', { body, requestId });
   },
@@ -142,7 +143,7 @@ export const memoryApi = {
       requestId,
       timeoutMs,
     }),
-  extract: (body: { messages: { role: 'user' | 'assistant'; content: string }[]; namespace: string; conversationId: string; messageId: string; model?: string }) => {
+  extract: (body: { sourceEmail: string; messages: { role: 'user' | 'assistant'; content: string }[]; namespace: string; conversationId: string; messageId: string; model?: string }) => {
     if (NEVER.test(body.namespace)) throw new MemoryApiError(403, 'namespaceNotAllowed', 'Customer namespaces are never written from Clarivex');
     return call<{ jobId: string; duplicate: boolean }>('POST', '/extract', { body: { ...body, trigger: 'clarivex-chat' }, idempotencyKey: `clarivex:${body.conversationId}:${body.messageId}`.slice(0, 120) });
   },

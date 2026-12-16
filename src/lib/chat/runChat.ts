@@ -29,6 +29,7 @@ export type TransientMessage = Omit<MessageView, 'id' | 'seq'> & { id: null; seq
 
 export type ChatTurn = {
   userId: number;
+  userEmail: string;
   // A saved conversation, or null for a temporary chat
   conversationId: string | null;
   message: string;
@@ -200,9 +201,20 @@ export async function runChatTurn(turn: ChatTurn): Promise<void> {
 
   // ---- Memory extraction (queued in RacingCoach's Approval Queue; never for temporary chats) ----
   if (saveMemories && config.memory.autoExtract && memoryConfigured() && conversation && userMessage) {
-    await memoryApi
-      .extract({ messages: [{ role: 'user', content: text.slice(0, 8_000) }], namespace: config.memory.writeNamespace, conversationId: conversation.id, messageId: userMessage.id })
-      .catch((error) => console.warn(`Memory extraction was not queued: ${(error as Error).message}`));
+    try {
+      const job = await memoryApi.extract({
+        sourceEmail: turn.userEmail,
+        messages: [{ role: 'user', content: text.slice(0, 8_000) }],
+        namespace: config.memory.writeNamespace,
+        conversationId: conversation.id,
+        messageId: userMessage.id,
+      });
+      if (!job.duplicate) {
+        await audit(turn.userId, 'memory.extract.queued', job.jobId, { sourceEmail: turn.userEmail, via: 'chat' });
+      }
+    } catch (error) {
+      console.warn(`Memory extraction was not queued: ${(error as Error).message}`);
+    }
   }
 }
 
@@ -305,8 +317,8 @@ async function handleMemoryCommand(
     }
     try {
       const expiresAt = config.memory.retentionDays > 0 ? new Date(Date.now() + config.memory.retentionDays * 86_400_000).toISOString() : null;
-      const created = await memoryApi.create({ content, namespace: config.memory.writeNamespace, expiresAt, sourceConversationId: ctx.conversationId ?? undefined, sourceMessageId: ctx.messageId }, ctx.correlationId);
-      await audit(turn.userId, 'memory.create', created.memory.id, { via: 'chat', namespace: config.memory.writeNamespace, duplicate: !!created.duplicate });
+      const created = await memoryApi.create({ sourceEmail: turn.userEmail, content, namespace: config.memory.writeNamespace, expiresAt, sourceConversationId: ctx.conversationId ?? undefined, sourceMessageId: ctx.messageId }, ctx.correlationId);
+      await audit(turn.userId, 'memory.create', created.memory.id, { via: 'chat', sourceEmail: turn.userEmail, namespace: config.memory.writeNamespace, duplicate: !!created.duplicate });
       return reply(created.duplicate ? `I already had that in memory (${created.memory.namespacePath}):\n\n> ${created.memory.content}` : `Saved to memory in **${created.memory.namespacePath}**:\n\n> ${created.memory.content}\n\nYou can edit or delete it on the Memory Manager tab.`);
     } catch (error) {
       const e = error as MemoryApiError;
