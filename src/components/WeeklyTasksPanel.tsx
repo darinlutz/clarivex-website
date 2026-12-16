@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   addDays,
   DAY_NAMES,
@@ -8,7 +8,8 @@ import {
   formatTime,
   MAX_TASK_TITLE_LENGTH,
   mondayOf,
-  tasksForDate,
+  dayItems,
+  type CalendarEvent,
   type TaskRecurrence,
   type WeeklyTask,
 } from '@/lib/weeklyReport';
@@ -16,6 +17,15 @@ import {
 // Event the Print at Home panel listens for, so a printed week shows up in
 // its list of recent jobs right away
 export const PRINT_JOB_QUEUED_EVENT = 'clarivex:print-job-queued';
+
+type CalendarWeek = { weekStart: string; configured: boolean; events: CalendarEvent[]; error: string | null };
+type Message = { kind: 'error' | 'warning' | 'success'; text: string };
+
+const MESSAGE_STYLES: Record<Message['kind'], string> = {
+  error: 'bg-red-100 border-red-300 text-red-700',
+  warning: 'bg-amber-100 border-amber-300 text-amber-800',
+  success: 'bg-green-100 border-green-300 text-green-700',
+};
 
 type Draft = { title: string; time: string; recurrence: TaskRecurrence; dayOfWeek: number; date: string };
 
@@ -52,7 +62,28 @@ export default function WeeklyTasksPanel({ initialTasks }: { initialTasks: Weekl
   const [saving, setSaving] = useState(false);
   const [weekStart, setWeekStart] = useState(defaultWeekStart);
   const [printing, setPrinting] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [calendar, setCalendar] = useState<CalendarWeek | null>(null);
+
+  // Google Calendar events for the week shown (src/lib/googleCalendar.ts)
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/admin/weekly-tasks/calendar?weekStart=${weekStart}`, { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Failed to load calendar events');
+        setCalendar({ weekStart, configured: data.configured, events: data.events ?? [], error: data.error ?? null });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        const text = err instanceof Error ? err.message : 'Failed to load calendar events';
+        setCalendar({ weekStart, configured: true, events: [], error: text });
+      });
+    return () => controller.abort();
+  }, [weekStart]);
+
+  const calendarLoading = calendar?.weekStart !== weekStart;
+  const events = calendarLoading ? [] : (calendar?.events ?? []);
 
   const update = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
 
@@ -129,7 +160,12 @@ export default function WeeklyTasksPanel({ initialTasks }: { initialTasks: Weekl
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Failed to send the week to the printer');
       window.dispatchEvent(new CustomEvent(PRINT_JOB_QUEUED_EVENT, { detail: data.job }));
-      setMessage({ kind: 'success', text: `Week of ${formatLongDate(weekStart)} sent to the printer.` });
+      const sent = `Week of ${formatLongDate(weekStart)} sent to the printer`;
+      setMessage(
+        data.calendarError
+          ? { kind: 'warning', text: `${sent} without calendar events: ${data.calendarError}` }
+          : { kind: 'success', text: `${sent}.` }
+      );
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Failed to send the week to the printer' });
     } finally {
@@ -159,8 +195,8 @@ export default function WeeklyTasksPanel({ initialTasks }: { initialTasks: Weekl
     <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-6 sm:p-8">
       <h2 className="text-2xl font-bold text-dark-blue">Weekly Tasks</h2>
       <p className="text-slate-600 mt-1 mb-4">
-        Tasks for every day, for one day each week, or for one date. Print sends a week to the home printer, Monday
-        through Sunday, one day per page.
+        Tasks for every day, for one day each week, or for one date, together with your Google Calendar events. Print
+        sends a week to the home printer, Monday through Sunday, one day per page.
       </p>
 
       {/* Add / edit a task */}
@@ -332,23 +368,48 @@ export default function WeeklyTasksPanel({ initialTasks }: { initialTasks: Weekl
           </button>
         </div>
 
+        <p className="mt-2 text-xs text-center text-slate-500">
+          {calendarLoading
+            ? 'Loading Google Calendar events...'
+            : !calendar?.configured
+              ? "Google Calendar isn't connected, so only tasks are shown."
+              : calendar.error
+                ? null
+                : `Google Calendar: ${calendar.events.length} event${calendar.events.length === 1 ? '' : 's'} this week.`}
+        </p>
+        {!calendarLoading && calendar?.error && (
+          <p className="mt-2 p-2.5 rounded-lg text-xs border bg-amber-100 border-amber-300 text-amber-800">
+            Calendar events couldn&apos;t be loaded: {calendar.error}
+          </p>
+        )}
+
         <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white text-sm">
           {weekDates.map((date, index) => {
-            const dayTasks = tasksForDate(tasks, date);
+            const items = dayItems(tasks, events, date);
             return (
               <li key={date} className="px-4 py-2.5">
                 <p className="font-semibold text-dark-blue">
                   {DAY_NAMES[index]}{' '}
                   <span className="font-normal text-slate-500">{formatLongDate(date)}</span>
                 </p>
-                {dayTasks.length === 0 ? (
-                  <p className="text-slate-400 text-xs mt-0.5">No tasks</p>
+                {items.length === 0 ? (
+                  <p className="text-slate-400 text-xs mt-0.5">Nothing scheduled</p>
                 ) : (
                   <ul className="mt-0.5 text-slate-600 text-xs space-y-0.5">
-                    {dayTasks.map((task) => (
-                      <li key={task.id}>
-                        {task.time && <span className="inline-block w-16 text-slate-500">{formatTime(task.time)}</span>}
-                        {task.title}
+                    {items.map((item) => (
+                      <li key={item.key} className="flex items-baseline">
+                        <span className="w-16 shrink-0 text-slate-500">
+                          {item.allDay ? 'All day' : item.time ? formatTime(item.time) : ''}
+                        </span>
+                        <span className={item.kind === 'event' ? 'text-powder-700' : ''}>
+                          {item.kind === 'event' && (
+                            <span className="mr-1.5 px-1.5 py-px rounded bg-powder-100 text-powder-700 text-[10px] font-semibold uppercase tracking-wide">
+                              Calendar
+                            </span>
+                          )}
+                          {item.title}
+                          {item.note && <span className="text-slate-400"> ({item.note})</span>}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -370,11 +431,7 @@ export default function WeeklyTasksPanel({ initialTasks }: { initialTasks: Weekl
 
       {message && (
         <p
-          className={`mt-4 p-3 rounded-lg text-sm border ${
-            message.kind === 'error'
-              ? 'bg-red-100 border-red-300 text-red-700'
-              : 'bg-green-100 border-green-300 text-green-700'
-          }`}
+          className={`mt-4 p-3 rounded-lg text-sm border ${MESSAGE_STYLES[message.kind]}`}
         >
           {message.text}
         </p>

@@ -15,6 +15,30 @@ export type WeeklyTask = {
   date: string | null;
 };
 
+// A Google Calendar event, already in the Weekly Tasks time zone
+// (src/lib/googleCalendar.ts)
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  // 'YYYY-MM-DD'; endDate is the last day the event touches (inclusive)
+  startDate: string;
+  endDate: string;
+  // 'HH:MM' (24-hour); both null for an all-day event
+  startTime: string | null;
+  endTime: string | null;
+};
+
+// One line of a day: a task, or a calendar event
+export type DayItem = {
+  key: string;
+  kind: 'task' | 'event';
+  // At the top of the day with no time ('All day' events, and the later days of a multi-day event)
+  allDay: boolean;
+  time: string | null;
+  title: string;
+  note: string | null;
+};
+
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export const MAX_TASK_TITLE_LENGTH = 200;
@@ -83,6 +107,58 @@ export function tasksForDate(tasks: WeeklyTask[], date: string): WeeklyTask[] {
   return [...timed, ...onDay.filter((task) => !task.time)];
 }
 
+// 'Dec 25'
+function formatShortDate(value: string): string {
+  const day = parseDay(value);
+  if (!day) return value;
+  return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function eventItemForDate(event: CalendarEvent, date: string): DayItem {
+  const base = { key: `event-${event.id}-${date}`, kind: 'event' as const, title: event.title };
+  if (!event.startTime || !event.endTime) {
+    return { ...base, allDay: true, time: null, note: null };
+  }
+  if (event.startDate === event.endDate) {
+    const note = event.endTime !== event.startTime ? `until ${formatTime(event.endTime)}` : null;
+    return { ...base, allDay: false, time: event.startTime, note };
+  }
+  // A timed event spanning several days: its start time on the first day,
+  // then an all-day line on the following days
+  if (date === event.startDate) {
+    const note = `until ${formatShortDate(event.endDate)}, ${formatTime(event.endTime)}`;
+    return { ...base, allDay: false, time: event.startTime, note };
+  }
+  if (date === event.endDate) {
+    return { ...base, allDay: true, time: null, note: `until ${formatTime(event.endTime)}` };
+  }
+  return { ...base, allDay: true, time: null, note: 'continued' };
+}
+
+// Everything on one date: all-day events first, then tasks and events with a
+// time in time order, then tasks with no time in the order they were added.
+export function dayItems(tasks: WeeklyTask[], events: CalendarEvent[], date: string): DayItem[] {
+  const eventItems = events
+    .filter((event) => event.startDate <= date && date <= event.endDate)
+    .map((event) => eventItemForDate(event, date));
+  const taskItems: DayItem[] = tasksForDate(tasks, date).map((task) => ({
+    key: `task-${task.id}`,
+    kind: 'task',
+    allDay: false,
+    time: task.time,
+    title: task.title,
+    note: null,
+  }));
+  const timed = [...eventItems.filter((item) => !item.allDay), ...taskItems.filter((item) => item.time)];
+  // Array.prototype.sort is stable, so events stay ahead of tasks at the same time
+  timed.sort((a, b) => a.time!.localeCompare(b.time!));
+  return [
+    ...eventItems.filter((item) => item.allDay),
+    ...timed,
+    ...taskItems.filter((item) => !item.time),
+  ];
+}
+
 const PAGE_WIDTH = 64;
 const TIME_COLUMN = 10;
 
@@ -110,21 +186,23 @@ function wrap(text: string, width: number): string[] {
   return lines.length ? lines : [''];
 }
 
-// One page of the report: the day's name and date at the top, then a
-// checkbox line per task.
-export function renderDayPage(tasks: WeeklyTask[], date: string): string {
+// One page of the report: the day's name and date at the top, then a line
+// per item. Tasks get a checkbox; calendar events get a bullet.
+export function renderDayPage(tasks: WeeklyTask[], events: CalendarEvent[], date: string): string {
   const name = DAY_NAMES[dayOfWeekOf(date) - 1].toUpperCase();
   const heading = `${name}  -  ${formatLongDate(date)}`;
   const lines = [heading, '='.repeat(Math.max(heading.length, 40)), ''];
-  const dayTasks = tasksForDate(tasks, date);
-  if (dayTasks.length === 0) {
-    lines.push('No tasks scheduled.');
+  const items = dayItems(tasks, events, date);
+  if (items.length === 0) {
+    lines.push('Nothing scheduled.');
   }
   const titleWidth = PAGE_WIDTH - TIME_COLUMN - 4;
-  for (const task of dayTasks) {
-    const time = (task.time ? formatTime(task.time) : '').padEnd(TIME_COLUMN);
-    wrap(task.title, titleWidth).forEach((part, index) => {
-      lines.push(index === 0 ? `[ ] ${time}${part}` : `${' '.repeat(4 + TIME_COLUMN)}${part}`);
+  for (const item of items) {
+    const marker = item.kind === 'task' ? '[ ] ' : ' *  ';
+    const time = (item.allDay ? 'All day' : item.time ? formatTime(item.time) : '').padEnd(TIME_COLUMN);
+    const text = item.note ? `${item.title} (${item.note})` : item.title;
+    wrap(text, titleWidth).forEach((part, index) => {
+      lines.push(index === 0 ? `${marker}${time}${part}` : `${' '.repeat(4 + TIME_COLUMN)}${part}`);
     });
     lines.push('');
   }
@@ -133,7 +211,7 @@ export function renderDayPage(tasks: WeeklyTask[], date: string): string {
 
 // The whole week, Monday through Sunday, one day per page. Pages are
 // separated by form feeds, which the printer treats as page breaks.
-export function renderWeekReport(tasks: WeeklyTask[], monday: string): string {
-  const pages = Array.from({ length: 7 }, (_, index) => renderDayPage(tasks, addDays(monday, index)));
+export function renderWeekReport(tasks: WeeklyTask[], monday: string, events: CalendarEvent[] = []): string {
+  const pages = Array.from({ length: 7 }, (_, index) => renderDayPage(tasks, events, addDays(monday, index)));
   return pages.join('\n\f');
 }
