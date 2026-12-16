@@ -4,6 +4,8 @@
 
 export type FeatureKind = 'chat' | 'embedding';
 
+export const IMAGE_FEATURE = { id: 'imageGeneration', label: 'Image Generator', defaultModel: 'Z-Image-Turbo' };
+
 export type FeatureDefinition = {
   label: string;
   description: string;

@@ -4,6 +4,8 @@
 // Run with: npm run test:ai-management
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { imageJob, imageModels } from '../src/lib/ai/localImages.ts';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
@@ -13,6 +15,35 @@ import { buildContext, chunkText, cosine, detectMemoryCommand, findDuplicates, n
 import { AI_FEATURE_IDS } from '../src/lib/ai/features.ts';
 import { circuitAfter, circuitAllows, classifyError, closedCircuit, effectivePolicy, localSkipReason, permittedProviders, planRoute } from '../src/lib/ai/routing.ts';
 import { NonceCache, signRequest, verifyRequest } from '../src/lib/ai/signing.ts';
+
+test('image discovery, generation, polling and cancellation sign the exact path and body', async context => {
+  const config = defaultAiConfig();
+  config.global.local.endpoint = 'https://gateway.example';
+  const secret = 'image-test'.repeat(5);
+  const original = process.env;
+  process.env = { ...original, LOCAL_AI_CLIENT_SECRET: secret, LOCAL_AI_CLIENT_ID: 'clarivex', LOCAL_AI_CF_ACCESS_CLIENT_ID: 'test', LOCAL_AI_CF_ACCESS_CLIENT_SECRET: 'testing' };
+  context.after(() => { process.env = original; });
+  const id = randomUUID();
+  const model = 'Z-Image-Turbo';
+  const nonces = new NonceCache();
+  const routes = [];
+  context.mock.method(globalThis, 'fetch', async (url, { method, body = '', headers, redirect }) => {
+    assert.equal(url.origin, config.global.local.endpoint);
+    assert.equal(redirect, 'manual');
+    assert.equal(headers.get('CF-Access-Client-Id'), 'test');
+    assert.ok(verifyRequest(secret, 'inference', { method, path: url.pathname, body }, headers, nonces, Date.now(), 'clarivex').ok);
+    routes.push(`${method} ${url.pathname}`);
+    if (url.pathname.endsWith('/models')) return Response.json({ models: [model] });
+    if (method === 'POST') assert.equal(JSON.parse(body).id, id);
+    return Response.json({ id, model, status: method === 'DELETE' ? 'canceled' : 'queued', progress: 0, durationMs: 1 });
+  });
+  assert.deepEqual(await imageModels(config), [model]);
+  await imageJob(config, id, { model, prompt: 'A teapot', images: [] });
+  await imageJob(config, id, 'GET');
+  assert.equal((await imageJob(config, id, 'DELETE')).status, 'canceled');
+  await assert.rejects(imageJob(config, '../health', 'GET'), /Invalid image job/);
+  assert.deepEqual(routes, ['GET /v1/images/models', 'POST /v1/images/generations', `GET /v1/images/jobs/${id}`, `DELETE /v1/images/jobs/${id}`]);
+});
 
 const withConfig = (patch) => {
   const c = defaultAiConfig();

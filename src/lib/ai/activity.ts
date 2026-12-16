@@ -36,7 +36,7 @@ export type ActivityRow = {
   requestId: string;
   correlationId: string | null;
   feature: string;
-  operation: 'chat' | 'embedding' | 'test';
+  operation: 'chat' | 'embedding' | 'test' | 'image';
   userId: number | null;
   requestedProvider: string | null;
   requestedModel: string | null;

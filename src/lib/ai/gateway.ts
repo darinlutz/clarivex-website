@@ -4,7 +4,8 @@ import { recordActivity, type ActivityRow, type Attempt } from './activity';
 import { contextTokensOf, EMBEDDING_MODELS, estimateCost, estimateEmbeddingCost, estimateTokens, isCloudModel, type EmbeddingModel, type Provider } from './catalog';
 import { cloudChat, openaiEmbed, ProviderError, providerKeySet, type ChatMessage } from './cloudProviders';
 import type { AiConfig, ModelRef } from './config';
-import type { AiFeature } from './features';
+import { IMAGE_FEATURE, type AiFeature } from './features';
+import { imageModels, imageJob, type ImageRequest } from './localImages';
 import { acquireLocal, circuitAllowsNow, GatewayError, localChat, localEmbed, localHealth, localRuntime, releaseLocal } from './localGateway';
 import { classifyError, localSkipReason, planRoute, retryDelayMs, type CallSettings, type EffectivePolicy, type SkipReason, type Target } from './routing';
 import { currentAiConfig } from './settings';
@@ -35,6 +36,46 @@ export class AiGatewayError extends Error {
 }
 
 export type MemoryReport = { status: 'used' | 'none' | 'disabled' | 'failed' | 'skipped'; memories: number; chunks: number };
+
+export async function availableImageModels() {
+  return imageModels(await currentAiConfig());
+}
+
+export async function generateImage(input: ImageRequest, userId: number, signal: AbortSignal) {
+  const id = randomUUID();
+  const config = await currentAiConfig();
+  if (!(await imageModels(config)).includes(input.model)) throw new AiGatewayError(id, 'modelNotPermitted', 'That image model is not installed.');
+  if (await isAiLockedDown().catch(() => true)) throw new AiGatewayError(id, 'lockedDown', 'AI features are locked down.');
+  signal.throwIfAborted();
+  const started = performance.now();
+  try {
+    const result = await imageJob(config, id, input);
+    if (signal.aborted) return finishImage(await imageJob(config, id, 'DELETE'), userId);
+    return finishImage(result, userId);
+  } catch (error) {
+    await finishImage({ id, model: input.model, durationMs: Math.round(performance.now() - started), progress: 0, status: 'failed' }, userId);
+    throw error;
+  }
+}
+
+export async function checkImageJob(id: string, userId: number, method: 'GET' | 'DELETE') {
+  return finishImage(await imageJob(await currentAiConfig(), id, method), userId);
+}
+
+async function finishImage(result: Awaited<ReturnType<typeof imageJob>>, userId: number) {
+  const { id: requestId, model, status, durationMs } = result;
+  if (status !== 'queued' && status !== 'running') {
+    const category = status === 'success' ? null : status === 'canceled' ? 'canceled' : 'inference';
+    await recordActivity({
+      requestId, correlationId: null, feature: IMAGE_FEATURE.id, operation: 'image', userId, requestedProvider: 'local', requestedModel: model,
+      actualProvider: 'local', actualModel: model, execution: 'local', policy: 'localOnly', inputTokens: null, outputTokens: null,
+      costUsd: 0, durationMs, status, errorCategory: category, failover: false, failoverReason: null, memoryStatus: null,
+      memoriesRetrieved: 0, chunksRetrieved: 0, streamed: false, temporary: true,
+      attempts: [{ provider: 'local', model, role: 'primary', outcome: status, reason: category, durationMs, retries: 0 }],
+    });
+  }
+  return result;
+}
 
 export type RunInput = {
   feature: AiFeature;
